@@ -1,0 +1,43 @@
+rules_version = '2';
+
+// Sicherheitsregeln für den Budgetplaner.
+// In Firebase: Firestore Database -> Tab "Regeln" -> alles ersetzen -> "Veröffentlichen".
+//
+// Jeder angemeldete Nutzer darf NUR unter users/<seine eigene ID> lesen und schreiben.
+// Zusätzlich wird geprüft, dass nur sinnvolle Werte gespeichert werden.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['goal'])
+        && request.resource.data.goal is int
+        && request.resource.data.goal >= 0;
+
+      match /entries/{entryId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.keys().hasOnly(['type', 'amount', 'date', 'category', 'desc'])
+          && request.resource.data.type in ['ein', 'aus']
+          && request.resource.data.amount is int
+          && request.resource.data.amount > 0
+          && request.resource.data.date is string
+          && request.resource.data.date.size() == 10
+          && request.resource.data.category is string
+          && request.resource.data.category.size() <= 30
+          && request.resource.data.desc is string
+          && request.resource.data.desc.size() <= 60;
+      }
+    }
+
+    // Alles andere ist gesperrt.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

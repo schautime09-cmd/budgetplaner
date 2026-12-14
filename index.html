@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Budgetplaner</title>
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Budget">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #f4f6f8; --card: #ffffff; --text: #1f2933; --muted: #6b7785;
+    --line: #e3e8ee; --accent: #2f6fde; --ein: #1f9d55; --aus: #d64545;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.45; -webkit-tap-highlight-color: transparent; }
+  header { background: var(--card); border-bottom: 1px solid var(--line); }
+  /* env(safe-area-inset-*) = Abstand zu Notch/Dynamic Island und Home-Balken auf dem iPhone (am PC 0) */
+  .inner { max-width: 1000px; margin: 0 auto;
+           padding: calc(16px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) 16px calc(20px + env(safe-area-inset-left)); }
+  h1 { margin: 0; font-size: 1.4rem; }
+  h2 { margin: 0 0 12px; font-size: 1.05rem; }
+  .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+  .monthnav { display: flex; align-items: center; gap: 8px; }
+  #monthLabel { min-width: 150px; text-align: center; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .stat { background: var(--bg); border-radius: 10px; padding: 12px; }
+  .stat .label { font-size: .85rem; color: var(--muted); }
+  .stat .value { font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pos { color: var(--ein); } .neg { color: var(--aus); }
+  main { max-width: 1000px; margin: 0 auto; display: grid;
+         padding: 20px calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .wide { grid-column: 1 / -1; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text], input[type=date], input[type=email], input[type=password], select { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+         border-radius: 8px; font: inherit; background: #fff; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .types { display: flex; gap: 16px; margin-top: 4px; }
+  .types label { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--text); font-size: 1rem; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  input, select { min-width: 0; }
+  .table-wrap { overflow-x: auto; }
+  button { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+  button:hover { background: var(--bg); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { filter: brightness(.95); }
+  .actions { display: flex; gap: 8px; margin-top: 14px; }
+  .error { color: var(--aus); font-size: .9rem; min-height: 1.3em; margin: 8px 0 0; }
+  .muted { color: var(--muted); }
+  .track { background: var(--bg); border-radius: 6px; height: 16px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 6px; transition: width .3s; }
+  .bar-row { display: grid; grid-template-columns: 95px 1fr 95px; gap: 10px; align-items: center; margin-bottom: 8px; font-size: .92rem; }
+  .bar-row .amt { text-align: right; font-variant-numeric: tabular-nums; }
+  .goal-form { display: flex; gap: 8px; margin-bottom: 10px; }
+  .goal-form input { flex: 1; }
+  #goalBar { background: var(--ein); }
+  table { width: 100%; border-collapse: collapse; font-size: .93rem; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 500; font-size: .85rem; }
+  td.amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+  td.btns { text-align: right; white-space: nowrap; }
+  td.btns button { padding: 4px 8px; font-size: .85rem; }
+  tr.editing { background: #eef4ff; }
+  .short { display: none; }
+
+  /* Konto- und Sync-Zeile im Kopfbereich */
+  .account { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 12px; font-size: .85rem; color: var(--muted); }
+  .account .email { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+  .account-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; }
+  .account button { padding: 4px 10px; font-size: .85rem; }
+  #syncStatus.err { color: var(--aus); }
+
+  /* Anmeldebildschirm */
+  .auth { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+          padding: calc(20px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
+  .auth-card { width: 100%; max-width: 380px; }
+  .auth-card h1 { margin-bottom: 6px; }
+  .auth-card .actions button { flex: 1; }
+  button.link { border: none; background: none; color: var(--accent); padding: 8px 0; margin-top: 8px; }
+  .error.info { color: var(--ein); }
+  body.app-hidden header, body.app-hidden main { display: none; }
+
+  /* Hinweis unten mit "Rückgängig" */
+  .toast { position: fixed; left: 16px; right: 16px; margin: 0 auto; width: max-content; max-width: calc(100% - 32px); z-index: 10;
+           bottom: calc(16px + env(safe-area-inset-bottom));
+           display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px;
+           background: #1f2933; color: #fff; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+  .toast button { background: transparent; border-color: transparent; color: #9cc0ff; font-weight: 600; }
+  .toast button:hover { background: rgba(255,255,255,.08); }
+
+  @media (max-width: 720px) {
+    main { grid-template-columns: minmax(0, 1fr);
+           padding: 12px calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+    .stats { grid-template-columns: 1fr; }
+    .hide-sm { display: none; }
+    .full { display: none; }
+    .short { display: inline; }
+    td.btns button { min-width: 40px; }
+  }
+
+  /* Touch-Geräte (iPhone): große Tipp-Flächen, mindestens 44 px */
+  @media (pointer: coarse) {
+    button, select, input[type=text], input[type=date], input[type=email], input[type=password] { min-height: 44px; }
+    .monthnav button { min-width: 44px; }
+    td.btns button { min-width: 44px; padding: 8px 10px; }
+    .types label { min-height: 44px; }
+    input[type=radio] { width: 22px; height: 22px; }
+    .account button { padding: 8px 14px; }
+  }
+  /* Nur Safari auf iPhone/iPad: Datumsfeld wie die anderen Felder darstellen */
+  @supports (-webkit-touch-callout: none) {
+    input[type=date] { -webkit-appearance: none; appearance: none; min-height: 44px; }
+  }
+</style>
+</head>
+<body>
+<div id="authScreen" class="auth" hidden>
+  <section class="card auth-card">
+    <h1>Budgetplaner</h1>
+    <p class="muted">Melde dich an, damit PC und iPhone dieselben Daten sehen.</p>
+    <p id="authLoading" class="muted">Verbinde …</p>
+    <form id="authForm" novalidate hidden>
+      <label for="authEmail">E-Mail</label>
+      <input type="email" id="authEmail" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false">
+      <label for="authPassword">Passwort (mind. 6 Zeichen)</label>
+      <input type="password" id="authPassword" autocomplete="current-password">
+      <p class="error" id="authError" role="alert"></p>
+      <div class="actions">
+        <button type="submit" class="primary" id="signinBtn">Anmelden</button>
+        <button type="button" id="signupBtn">Konto erstellen</button>
+      </div>
+      <button type="button" class="link" id="resetBtn">Passwort vergessen?</button>
+    </form>
+  </section>
+</div>
+
+<header>
+  <div class="inner">
+    <div class="top">
+      <h1>Budgetplaner</h1>
+      <div class="monthnav">
+        <button id="prevMonth" type="button" aria-label="Vorheriger Monat">‹</button>
+        <span id="monthLabel"></span>
+        <button id="nextMonth" type="button" aria-label="Nächster Monat">›</button>
+        <button id="todayMonth" type="button">Heute</button>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="label">Kontostand (gesamt)</div><div class="value" id="balance">0,00 €</div></div>
+      <div class="stat"><div class="label">Einnahmen im Monat</div><div class="value pos" id="monthIncome">0,00 €</div></div>
+      <div class="stat"><div class="label">Ausgaben im Monat</div><div class="value neg" id="monthExpense">0,00 €</div></div>
+    </div>
+    <div class="account">
+      <span id="syncStatus"></span>
+      <span class="email" id="accountEmail"></span>
+      <span class="account-actions">
+        <button type="button" id="exportBtn" title="Alle Daten als Datei sichern">Exportieren</button>
+        <button type="button" id="importBtn" title="Gesicherte Datei einlesen">Importieren</button>
+        <button type="button" id="logoutBtn" hidden>Abmelden</button>
+      </span>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="card" id="formCard">
+    <h2 id="formTitle">Neuer Eintrag</h2>
+    <form id="entryForm" novalidate>
+      <div class="types">
+        <label><input type="radio" name="type" value="aus" checked> Ausgabe</label>
+        <label><input type="radio" name="type" value="ein"> Einnahme</label>
+      </div>
+      <div class="row">
+        <div>
+          <label for="amount">Betrag in €</label>
+          <input type="text" id="amount" inputmode="decimal" placeholder="z. B. 12,50" autocomplete="off">
+        </div>
+        <div>
+          <label for="date">Datum</label>
+          <input type="date" id="date">
+        </div>
+      </div>
+      <label for="category">Kategorie</label>
+      <select id="category"></select>
+      <label for="desc">Beschreibung (optional)</label>
+      <input type="text" id="desc" maxlength="60" placeholder="z. B. Kino mit Freunden" autocomplete="off">
+      <p class="error" id="formError" role="alert"></p>
+      <div class="actions">
+        <button type="submit" class="primary" id="submitBtn">Hinzufügen</button>
+        <button type="button" id="cancelEdit" hidden>Abbrechen</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Sparziel</h2>
+    <div class="goal-form">
+      <input type="text" id="goalInput" inputmode="decimal" placeholder="Zielbetrag in €" autocomplete="off" aria-label="Sparziel in Euro">
+      <button type="button" id="goalBtn">Festlegen</button>
+    </div>
+    <p class="error" id="goalError" role="alert"></p>
+    <div class="track"><div class="fill" id="goalBar" style="width:0%"></div></div>
+    <p id="goalText" class="muted">Noch kein Sparziel festgelegt.</p>
+
+    <h2 style="margin-top:22px">Ausgaben nach Kategorie</h2>
+    <div id="chart"></div>
+  </section>
+
+  <section class="card wide">
+    <h2>Einträge im Monat</h2>
+    <p id="emptyMsg" class="muted">Keine Einträge in diesem Monat.</p>
+    <div class="table-wrap">
+    <table id="table" hidden>
+      <thead>
+        <tr><th>Datum</th><th>Kategorie</th><th class="hide-sm">Beschreibung</th><th style="text-align:right">Betrag</th><th></th></tr>
+      </thead>
+      <tbody id="list"></tbody>
+    </table>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" hidden>
+  <span id="toastText"></span>
+  <button type="button" id="undoBtn">Rückgängig</button>
+</div>
+
+<script src="firebase-config.js"></script>
+<script src="logik.js"></script>
+<script>
+  const { CATEGORIES, monthKey, centsToInput, parseAmount, validDate, validEntry, summarize, goalPercent } = window.BudgetLogik;
+  const STORAGE_KEY = 'budgetplaner-v1';
+  const CAT_COLORS = { Essen: '#e8833a', Freizeit: '#8e5cd9', Technik: '#2f6fde', Taschengeld: '#1f9d8a', Job: '#5a7a1f', Sonstiges: '#7b8794' };
+  const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+
+  const $ = id => document.getElementById(id);
+  const form = $('entryForm'), amountEl = $('amount'), dateEl = $('date'), categoryEl = $('category'), descEl = $('desc');
+
+  // Online-Speicherung ist aktiv, sobald in firebase-config.js echte Werte stehen
+  // und die Seite über eine Web-Adresse (nicht per Doppelklick) geöffnet wurde.
+  const cfg = window.FIREBASE_CONFIG || {};
+  const cloudConfigured = typeof cfg.apiKey === 'string' && cfg.apiKey.trim() !== '' && !cfg.apiKey.startsWith('HIER');
+  const isWeb = location.protocol === 'http:' || location.protocol === 'https:';
+  let cloud = null; // Verbindung zu Firebase (siehe cloud.js), sonst null = nur lokal
+
+  let state = { entries: [], goal: 0 };
+  let editId = null;
+  const now = new Date();
+  let viewYear = now.getFullYear(), viewMonth = now.getMonth();
+
+  // ---------- Lokale Daten (localStorage) ----------
+  function loadLocal() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return { entries: [], goal: 0 };
+      const d = JSON.parse(raw);
+      return {
+        entries: Array.isArray(d.entries) ? d.entries.filter(validEntry) : [],
+        goal: Number.isInteger(d.goal) && d.goal > 0 ? d.goal : 0
+      };
+    } catch (e) {
+      return { entries: [], goal: 0 };
+    }
+  }
+  function saveLocal() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    catch (e) { alert('Die Daten konnten nicht gespeichert werden.'); }
+  }
+  function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  // ---------- Speichern: online (Firebase) oder lokal ----------
+  // Die Anzeige wird sofort aktualisiert; online überträgt Firebase im Hintergrund.
+  function putEntry(entry) {
+    const i = state.entries.findIndex(e => e.id === entry.id);
+    if (i > -1) state.entries[i] = entry; else state.entries.push(entry);
+    if (cloud) cloud.putEntry(entry); else saveLocal();
+  }
+  function removeEntry(id) {
+    state.entries = state.entries.filter(e => e.id !== id);
+    if (cloud) cloud.removeEntry(id); else saveLocal();
+  }
+  function putGoal(cents) {
+    state.goal = cents;
+    if (cloud) cloud.putGoal(cents); else saveLocal();
+  }
+
+  // ---------- Hilfsfunktionen ----------
+  const pad = n => String(n).padStart(2, '0');
+  function todayStr() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+  function fmt(cents) { return euro.format(cents / 100); }
+  function setSync(text, isError) {
+    $('syncStatus').textContent = text;
+    $('syncStatus').className = isError ? 'err' : '';
+  }
+
+  // ---------- Anzeige ----------
+  function render() {
+    const s = summarize(state.entries, viewYear, viewMonth);
+
+    $('monthLabel').textContent = new Date(viewYear, viewMonth, 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+
+    $('balance').textContent = fmt(s.balance);
+    $('balance').className = 'value ' + (s.balance < 0 ? 'neg' : 'pos');
+    $('monthIncome').textContent = fmt(s.income);
+    $('monthExpense').textContent = fmt(s.expense);
+
+    renderList(s.monthEntries);
+    renderChart(s.byCategory);
+    renderGoal(s.balance);
+  }
+
+  function renderList(entries) {
+    const list = $('list');
+    list.innerHTML = '';
+    const sorted = [...entries].sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id)));
+    $('emptyMsg').hidden = sorted.length > 0;
+    $('table').hidden = sorted.length === 0;
+    for (const e of sorted) {
+      const tr = document.createElement('tr');
+      if (e.id === editId) tr.className = 'editing';
+      const [y, m, d] = e.date.split('-');
+      const dateTd = document.createElement('td');
+      const dFull = document.createElement('span'); dFull.className = 'full'; dFull.textContent = `${d}.${m}.${y}`;
+      const dShort = document.createElement('span'); dShort.className = 'short'; dShort.textContent = `${d}.${m}.`;
+      dateTd.append(dFull, dShort);
+      tr.appendChild(dateTd);
+      [e.category, e.desc || '–'].forEach((txt, i) => {
+        const td = document.createElement('td');
+        td.textContent = txt;
+        if (i === 1) td.className = 'hide-sm';
+        tr.appendChild(td);
+      });
+      const amt = document.createElement('td');
+      amt.className = 'amt ' + (e.type === 'ein' ? 'pos' : 'neg');
+      amt.textContent = (e.type === 'ein' ? '+' : '−') + fmt(e.amount);
+      tr.appendChild(amt);
+      const btns = document.createElement('td');
+      btns.className = 'btns';
+      btns.innerHTML =
+        '<button type="button" data-action="edit" aria-label="Bearbeiten" title="Bearbeiten"><span class="full">Bearbeiten</span><span class="short" aria-hidden="true">✎</span></button> ' +
+        '<button type="button" data-action="delete" aria-label="Löschen" title="Löschen"><span class="full">Löschen</span><span class="short" aria-hidden="true">✕</span></button>';
+      btns.querySelectorAll('button').forEach(b => b.dataset.id = e.id);
+      tr.appendChild(btns);
+      list.appendChild(tr);
+    }
+  }
+
+  function renderChart(sums) {
+    const chart = $('chart');
+    chart.innerHTML = '';
+    const rows = Object.entries(sums).sort((a, b) => b[1] - a[1]);
+    if (rows.length === 0) {
+      chart.innerHTML = '<p class="muted">Keine Ausgaben in diesem Monat.</p>';
+      return;
+    }
+    const max = rows[0][1];
+    for (const [cat, sum] of rows) {
+      const row = document.createElement('div');
+      row.className = 'bar-row';
+      const lbl = document.createElement('span'); lbl.textContent = cat;
+      const track = document.createElement('div'); track.className = 'track';
+      const fill = document.createElement('div'); fill.className = 'fill';
+      fill.style.width = Math.max(2, sum / max * 100) + '%';
+      fill.style.background = CAT_COLORS[cat] || CAT_COLORS.Sonstiges;
+      track.appendChild(fill);
+      const amt = document.createElement('span'); amt.className = 'amt'; amt.textContent = fmt(sum);
+      row.append(lbl, track, amt);
+      chart.appendChild(row);
+    }
+  }
+
+  function renderGoal(balance) {
+    const bar = $('goalBar'), text = $('goalText');
+    if (!state.goal) {
+      bar.style.width = '0%';
+      text.textContent = 'Noch kein Sparziel festgelegt.';
+      return;
+    }
+    const pct = goalPercent(balance, state.goal);
+    bar.style.width = pct + '%';
+    const saved = Math.max(0, balance);
+    text.textContent = pct >= 100
+      ? `Ziel erreicht! ${fmt(saved)} gespart (Ziel: ${fmt(state.goal)})`
+      : `${fmt(saved)} von ${fmt(state.goal)} gespart (${Math.floor(pct)} %) – noch ${fmt(state.goal - saved)}`;
+  }
+
+  // ---------- Formular ----------
+  function resetForm() {
+    editId = null;
+    amountEl.value = '';
+    descEl.value = '';
+    dateEl.value = todayStr();
+    $('formError').textContent = '';
+    $('formTitle').textContent = 'Neuer Eintrag';
+    $('submitBtn').textContent = 'Hinzufügen';
+    $('cancelEdit').hidden = true;
+  }
+
+  form.addEventListener('submit', ev => {
+    ev.preventDefault();
+    const type = form.querySelector('input[name=type]:checked').value;
+    const amt = parseAmount(amountEl.value);
+    if (amt.error) { $('formError').textContent = amt.error; amountEl.focus(); return; }
+    if (!dateEl.value) { $('formError').textContent = 'Bitte wähle ein Datum.'; dateEl.focus(); return; }
+    if (!validDate(dateEl.value)) { $('formError').textContent = 'Ungültiges Datum.'; dateEl.focus(); return; }
+    const category = CATEGORIES.includes(categoryEl.value) ? categoryEl.value : 'Sonstiges';
+    const data = { type, amount: amt.cents, date: dateEl.value, category, desc: descEl.value.trim().slice(0, 60) };
+
+    putEntry({ id: editId !== null ? editId : newId(), ...data });
+
+    const [y, m] = data.date.split('-').map(Number);
+    viewYear = y; viewMonth = m - 1;
+    resetForm();
+    render();
+  });
+
+  $('cancelEdit').addEventListener('click', () => { resetForm(); render(); });
+
+  $('list').addEventListener('click', ev => {
+    const btn = ev.target.closest('button[data-action]');
+    if (!btn) return;
+    const entry = state.entries.find(e => e.id === btn.dataset.id);
+    if (!entry) return;
+    if (btn.dataset.action === 'delete') {
+      // Statt einer Rückfrage: sofort löschen, aber einige Sekunden "Rückgängig" anbieten
+      removeEntry(entry.id);
+      if (editId === entry.id) resetForm();
+      render();
+      showToast('Eintrag gelöscht', entry);
+    } else {
+      editId = entry.id;
+      form.querySelector(`input[name=type][value=${entry.type}]`).checked = true;
+      amountEl.value = centsToInput(entry.amount);
+      dateEl.value = entry.date;
+      categoryEl.value = CATEGORIES.includes(entry.category) ? entry.category : 'Sonstiges';
+      descEl.value = entry.desc || '';
+      $('formError').textContent = '';
+      $('formTitle').textContent = 'Eintrag bearbeiten';
+      $('submitBtn').textContent = 'Speichern';
+      $('cancelEdit').hidden = false;
+      render();
+      $('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      amountEl.focus();
+    }
+  });
+
+  // ---------- Sparziel ----------
+  function setGoal() {
+    const r = parseAmount($('goalInput').value);
+    if (r.error) { $('goalError').textContent = r.error; return; }
+    $('goalError').textContent = '';
+    putGoal(r.cents);
+    $('goalInput').value = centsToInput(r.cents);
+    render();
+  }
+  $('goalBtn').addEventListener('click', setGoal);
+  $('goalInput').addEventListener('keydown', ev => { if (ev.key === 'Enter') setGoal(); });
+
+  // ---------- Monatswechsel ----------
+  function shiftMonth(delta) {
+    const d = new Date(viewYear, viewMonth + delta, 1);
+    viewYear = d.getFullYear(); viewMonth = d.getMonth();
+    render();
+  }
+  $('prevMonth').addEventListener('click', () => shiftMonth(-1));
+  $('nextMonth').addEventListener('click', () => shiftMonth(1));
+  $('todayMonth').addEventListener('click', () => { const d = new Date(); viewYear = d.getFullYear(); viewMonth = d.getMonth(); render(); });
+
+  // ---------- Hinweis mit "Rückgängig" ----------
+  let undoEntry = null, toastTimer = null;
+  function showToast(text, entryForUndo) {
+    $('toastText').textContent = text;
+    undoEntry = entryForUndo || null;
+    $('undoBtn').hidden = !undoEntry;
+    $('toast').hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, undoEntry ? 8000 : 4000);
+  }
+  function hideToast() { $('toast').hidden = true; undoEntry = null; clearTimeout(toastTimer); }
+  $('undoBtn').addEventListener('click', () => {
+    if (!undoEntry) return;
+    const e = undoEntry;
+    hideToast();
+    putEntry(e);
+    const [y, m] = e.date.split('-').map(Number);
+    viewYear = y; viewMonth = m - 1;
+    render();
+  });
+
+  // ---------- Anmeldung (nur mit Online-Speicherung) ----------
+  function authMsg(text, isInfo) {
+    $('authError').textContent = text;
+    $('authError').className = 'error' + (isInfo ? ' info' : '');
+  }
+  function setAuthBusy(busy) {
+    ['signinBtn', 'signupBtn', 'resetBtn'].forEach(id => { $(id).disabled = busy; });
+  }
+  function authErrorText(err) {
+    const code = (err && err.code) || '';
+    if (['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found', 'auth/invalid-login-credentials'].includes(code))
+      return 'E-Mail oder Passwort ist falsch.';
+    if (code === 'auth/email-already-in-use') return 'Für diese E-Mail gibt es schon ein Konto. Bitte „Anmelden“ tippen.';
+    if (code === 'auth/weak-password') return 'Das Passwort ist zu schwach (mindestens 6 Zeichen).';
+    if (code === 'auth/invalid-email') return 'Die E-Mail-Adresse ist ungültig.';
+    if (code === 'auth/network-request-failed') return 'Keine Internetverbindung. Bitte später erneut versuchen.';
+    if (code === 'auth/too-many-requests') return 'Zu viele Versuche. Bitte warte ein paar Minuten.';
+    if (code === 'auth/operation-not-allowed') return 'Die E-Mail-Anmeldung ist in Firebase noch nicht aktiviert (siehe Anleitung).';
+    if (code === 'auth/unauthorized-domain' || code.startsWith('auth/requests-from-referer'))
+      return 'Diese Web-Adresse ist in Firebase noch nicht freigegeben (siehe Anleitung: Autorisierte Domains).';
+    if (code.startsWith('auth/api-key') || code === 'auth/invalid-api-key')
+      return 'Die Firebase-Konfiguration stimmt nicht. Bitte firebase-config.js prüfen.';
+    return 'Fehler bei der Anmeldung' + (code ? ` (${code})` : '') + '.';
+  }
+  function cloudErrorText(err) {
+    const code = (err && err.code) || '';
+    if (code === 'permission-denied') return 'Speichern abgelehnt – sind die Sicherheitsregeln eingetragen?';
+    if (code === 'unavailable') return 'Offline – Änderungen werden später übertragen';
+    return 'Speicherfehler' + (code ? ` (${code})` : '');
+  }
+  function readAuthForm() {
+    const email = $('authEmail').value.trim(), pw = $('authPassword').value;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { authMsg('Bitte gib eine gültige E-Mail-Adresse ein.'); return null; }
+    return { email, pw };
+  }
+  async function doAuth(mode) {
+    const f = readAuthForm();
+    if (!f) return;
+    if (f.pw.length < 6) return authMsg('Das Passwort muss mindestens 6 Zeichen haben.');
+    if (!cloud) return authMsg('Keine Verbindung zu Firebase. Bitte Seite neu laden.');
+    authMsg('');
+    setAuthBusy(true);
+    try {
+      if (mode === 'signup') await cloud.signUp(f.email, f.pw);
+      else await cloud.signIn(f.email, f.pw);
+    } catch (e) {
+      authMsg(authErrorText(e));
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+  $('authForm').addEventListener('submit', ev => { ev.preventDefault(); doAuth('signin'); });
+  $('signupBtn').addEventListener('click', () => doAuth('signup'));
+  $('resetBtn').addEventListener('click', async () => {
+    const f = readAuthForm();
+    if (!f || !cloud) return;
+    setAuthBusy(true);
+    try {
+      await cloud.resetPassword(f.email);
+      authMsg('Falls es ein Konto mit dieser E-Mail gibt, wurde eine E-Mail zum Zurücksetzen gesendet.', true);
+    } catch (e) {
+      authMsg(authErrorText(e));
+    } finally {
+      setAuthBusy(false);
+    }
+  });
+  $('logoutBtn').addEventListener('click', () => { if (cloud) cloud.signOut(); });
+
+  // ---------- Export / Import (Sicherung als Datei, z. B. um alte Daten in die Online-Version zu holen) ----------
+  $('exportBtn').addEventListener('click', () => {
+    const data = { app: 'budgetplaner', version: 1, exportiertAm: new Date().toISOString(), entries: state.entries, goal: state.goal };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `budgetplaner-daten-${todayStr()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  $('importBtn').addEventListener('click', () => $('importFile').click());
+  $('importFile').addEventListener('change', async () => {
+    const file = $('importFile').files[0];
+    $('importFile').value = '';
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data || data.app !== 'budgetplaner' || !Array.isArray(data.entries)) throw new Error('falsches Format');
+      const entries = data.entries.filter(validEntry)
+        .map(e => ({ id: e.id, type: e.type, amount: e.amount, date: e.date,
+                     category: CATEGORIES.includes(e.category) ? e.category : 'Sonstiges', desc: String(e.desc || '').slice(0, 60) }));
+      // Gleiche ID = gleicher Eintrag -> wird überschrieben, nicht doppelt angelegt
+      entries.forEach(putEntry);
+      if (!state.goal && Number.isInteger(data.goal) && data.goal > 0) {
+        putGoal(data.goal);
+        $('goalInput').value = centsToInput(data.goal);
+      }
+      render();
+      showToast(entries.length === 1 ? '1 Eintrag importiert' : `${entries.length} Einträge importiert`);
+    } catch (e) {
+      showToast('Import fehlgeschlagen: Das ist keine gültige Budgetplaner-Datei.');
+    }
+  });
+
+  // Rückmeldungen aus cloud.js
+  const cloudHandlers = {
+    readLocal: loadLocal,
+    onUser(user) {
+      state = { entries: [], goal: 0 };
+      resetForm();
+      hideToast();
+      $('goalInput').value = '';
+      $('goalError').textContent = '';
+      if (user) {
+        document.body.classList.remove('app-hidden');
+        $('authScreen').hidden = true;
+        $('authPassword').value = '';
+        authMsg('');
+        $('accountEmail').textContent = user.email || '';
+        $('logoutBtn').hidden = false;
+        setSync('Lade Daten …');
+      } else {
+        document.body.classList.add('app-hidden');
+        $('authScreen').hidden = false;
+        $('authLoading').hidden = true;
+        $('authForm').hidden = false;
+        $('accountEmail').textContent = '';
+        $('logoutBtn').hidden = true;
+      }
+      render();
+    },
+    onEntries(entries, meta) {
+      state.entries = entries.filter(validEntry);
+      if (editId !== null && !state.entries.some(e => e.id === editId)) resetForm();
+      render();
+      setSync(meta.hasPendingWrites ? 'Wird synchronisiert …'
+        : meta.fromCache ? 'Offline – Änderungen werden später übertragen'
+        : 'Online gespeichert ✓');
+    },
+    onGoal(goal) {
+      state.goal = Number.isInteger(goal) && goal > 0 ? goal : 0;
+      if (document.activeElement !== $('goalInput')) $('goalInput').value = state.goal ? centsToInput(state.goal) : '';
+      render();
+    },
+    onMigrated(count) {
+      showToast(count === 1 ? '1 Eintrag von diesem Gerät übernommen' : `${count} Einträge von diesem Gerät übernommen`);
+    },
+    onError(err) {
+      console.error(err);
+      setSync(cloudErrorText(err), true);
+    }
+  };
+
+  // ---------- Start ----------
+  async function start() {
+    CATEGORIES.forEach(c => { const o = document.createElement('option'); o.value = o.textContent = c; categoryEl.appendChild(o); });
+    resetForm();
+
+    if (!cloudConfigured || !isWeb) {
+      // Wie bisher: nur lokal auf diesem Gerät
+      state = loadLocal();
+      if (state.goal) $('goalInput').value = centsToInput(state.goal);
+      setSync(cloudConfigured
+        ? 'Nur auf diesem Gerät gespeichert – für die Online-Speicherung „Exportieren“ und die Datei in der Web-Version importieren'
+        : 'Nur auf diesem Gerät gespeichert (Online-Speicherung noch nicht eingerichtet)');
+      render();
+      return;
+    }
+
+    document.body.classList.add('app-hidden');
+    $('authScreen').hidden = false;
+    render();
+    try {
+      const mod = await import('./cloud.js');
+      cloud = await mod.startCloud(cfg, cloudHandlers);
+    } catch (e) {
+      console.error(e);
+      $('authLoading').textContent = 'Firebase konnte nicht geladen werden. Bitte Internetverbindung prüfen und die Seite neu laden.';
+    }
+  }
+  start();
+
+  // Service Worker: macht die App offline-fähig und auf dem iPhone installierbar
+  if ('serviceWorker' in navigator && isWeb) {
+    navigator.serviceWorker.register('sw.js').catch(e => console.warn('Service Worker nicht registriert:', e));
+  }
+</script>
+</body>
+</html>
